@@ -75,6 +75,11 @@
                         </ul>
                     </div>
                 </div>
+                <div class="mt-4 text-end">
+                    <a href="{{ url_for('download_report_pdf', eval_id=evaluation_id) }}" class="btn btn-outline-danger">
+                        Descargar Informe en PDF
+                    </a>
+                </div>
                 {% endif %}
             </div>
         </div>

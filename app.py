@@ -6,8 +6,12 @@ import json
 import secrets
 
 import bcrypt
-from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Flask, flash, make_response, redirect, render_template,
+    request, session, url_for
+)
 from flask_sqlalchemy import SQLAlchemy
+from fpdf import FPDF
 import pyotp
 import qrcode
 
@@ -31,7 +35,7 @@ class User(db.Model):
     failed_attempts = db.Column(db.Integer, default=0)
     lock_until = db.Column(db.DateTime, nullable=True)
 
-    # Bloque 3: TOTP y códigos de recuperación (almacenados como hashes SHA-256 en JSON)
+    # Bloque 3: TOTP y códigos de recuperación
     totp_secret = db.Column(db.String(64), nullable=False)
     totp_enabled = db.Column(db.Boolean, default=True)
     recovery_codes_hashes = db.Column(db.Text, nullable=False, default='[]')
@@ -42,18 +46,27 @@ class AuditLog(db.Model):
     action = db.Column(db.String(50), nullable=False)
     timestamp = db.Column(db.DateTime, default=datetime.utcnow)
 
+class PasswordEvaluation(db.Model):
+    # Requisito 13 y 14: Historial estadístico (sin guardar la contraseña en texto plano)
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(80), nullable=True)
+    score = db.Column(db.Integer, nullable=False)
+    level = db.Column(db.String(30), nullable=False)
+    time_to_crack = db.Column(db.String(80), nullable=False)
+    reasons_json = db.Column(db.Text, nullable=False, default='[]')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
 with app.app_context():
     db.create_all()
 
 # ==========================================
-# UTILIDADES DEL BLOQUE 3 (TOTP, QR Y RECUPERACIÓN)
+# UTILIDADES DEL BLOQUE 3 Y 4
 # ==========================================
 
 def hash_recovery_code(code: str) -> str:
     return hashlib.sha256(code.strip().upper().encode('utf-8')).hexdigest()
 
 def generate_recovery_codes(count: int = 6) -> list[str]:
-    # Genera códigos legibles de 8 caracteres hexadecimales (ej. A1B2-C3D4)
     codes = []
     for _ in range(count):
         raw = secrets.token_hex(4).upper()
@@ -74,22 +87,95 @@ def generate_qr_base64(username: str, secret: str) -> str:
     img.save(buffer, format='PNG')
     return base64.b64encode(buffer.getvalue()).decode('utf-8')
 
+def build_evaluation_pdf(eval_record: PasswordEvaluation) -> bytes:
+    # Requisito 14: Generar informe en PDF con resultado y recomendaciones
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_auto_page_break(auto=True, margin=15)
+
+    pdf.set_font("Helvetica", "B", 18)
+    pdf.cell(0, 12, "CredGuard - Informe de Analisis de Credencial", ln=True)
+
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_text_color(100, 100, 100)
+    pdf.cell(0, 8, f"Fecha de emision (UTC): {eval_record.created_at.strftime('%Y-%m-%d %H:%M:%S')}", ln=True)
+    pdf.cell(0, 8, f"Usuario: {eval_record.username or 'Invitado'}", ln=True)
+    pdf.ln(5)
+
+    pdf.set_text_color(0, 0, 0)
+    pdf.set_font("Helvetica", "B", 13)
+    pdf.cell(0, 10, "Resumen de Evaluacion", ln=True)
+
+    pdf.set_font("Helvetica", "", 11)
+    pdf.cell(0, 8, f"Puntaje: {eval_record.score} / 100", ln=True)
+    pdf.cell(0, 8, f"Nivel cualitativo: {eval_record.level}", ln=True)
+    pdf.cell(0, 8, f"Tiempo estimado de ruptura por fuerza bruta: {eval_record.time_to_crack}", ln=True)
+    pdf.ln(5)
+
+    pdf.set_font("Helvetica", "B", 13)
+    pdf.cell(0, 10, "Observaciones y Recomendaciones", ln=True)
+
+    pdf.set_font("Helvetica", "", 11)
+    reasons = json.loads(eval_record.reasons_json or '[]')
+    if reasons:
+        for r in reasons:
+            # Limpiamos caracteres no-latin1 para compatibilidad básica con Helvetica
+            safe_text = r.encode('latin-1', errors='replace').decode('latin-1')
+            pdf.multi_cell(0, 7, f"- {safe_text}")
+    else:
+        pdf.multi_cell(0, 7, "- Sin observaciones adicionales.")
+
+    output = pdf.output()
+    return bytes(output) if isinstance(output, (bytes, bytearray)) else output.encode('latin-1')
+
 # ==========================================
-# RUTAS DEL BLOQUE 1 (Analizador)
+# RUTAS DEL BLOQUE 1 Y 4 (Analizador, PDF y Educativa)
 # ==========================================
 
 @app.route('/', methods=['GET', 'POST'])
 def index():
     resultado = None
     password_ingresada = ""
+    evaluation_id = None
+
     if request.method == 'POST':
         password_ingresada = request.form.get('password', '')
         if password_ingresada:
             resultado = evaluar_contrasena(password_ingresada)
-    return render_template('index.html', resultado=resultado, password=password_ingresada)
+            record = PasswordEvaluation(
+                username=session.get('user'),
+                score=resultado['score'],
+                level=resultado['level'],
+                time_to_crack=resultado['time_to_crack'],
+                reasons_json=json.dumps(resultado['reasons'])
+            )
+            db.session.add(record)
+            db.session.commit()
+            evaluation_id = record.id
+
+    return render_template(
+        'index.html',
+        resultado=resultado,
+        password=password_ingresada,
+        evaluation_id=evaluation_id
+    )
+
+@app.route('/report/<int:eval_id>/pdf')
+def download_report_pdf(eval_id):
+    record = PasswordEvaluation.query.get_or_404(eval_id)
+    pdf_bytes = build_evaluation_pdf(record)
+    response = make_response(pdf_bytes)
+    response.headers['Content-Type'] = 'application/pdf'
+    response.headers['Content-Disposition'] = f'attachment; filename=credguard_informe_{eval_id}.pdf'
+    return response
+
+@app.route('/educacion')
+def educational():
+    # Requisito 15: Codificación vs Hashing vs Cifrado
+    return render_template('educational.html')
 
 # ==========================================
-# RUTAS DEL BLOQUE 2 Y 3 (Auth, Bitácora y MFA)
+# RUTAS DEL BLOQUE 2 Y 3 (Auth, Bitácora, MFA y Estadísticas)
 # ==========================================
 
 @app.route('/register', methods=['GET', 'POST'])
@@ -104,11 +190,7 @@ def register():
 
         salt = bcrypt.gensalt()
         hashed_password = bcrypt.hashpw(password.encode('utf-8'), salt).decode('utf-8')
-
-        # Requisito 8: Generar secreto TOTP único por usuario
         totp_secret = pyotp.random_base32()
-
-        # Requisito 10: Generar códigos de recuperación de un solo uso
         plain_recovery_codes = generate_recovery_codes(6)
         hashed_codes = [hash_recovery_code(c) for c in plain_recovery_codes]
 
@@ -122,7 +204,6 @@ def register():
         db.session.add(nuevo_usuario)
         db.session.commit()
 
-        # Guardamos temporalmente los códigos en plano en sesión solo para mostrarlos una vez
         session['new_recovery_codes'] = plain_recovery_codes
         session['pending_mfa_setup_user'] = username
 
@@ -174,7 +255,6 @@ def login():
                 db.session.commit()
 
                 if user.totp_enabled:
-                    # Pasamos a validación del segundo factor antes de completar el login
                     session['mfa_pending_user'] = user.username
                     return redirect(url_for('verify_mfa'))
 
@@ -224,7 +304,6 @@ def verify_mfa():
             code_hash = hash_recovery_code(recovery_code)
             stored_hashes = json.loads(user.recovery_codes_hashes)
             if code_hash in stored_hashes:
-                # Requisito 10: Código de un solo uso -> se elimina al utilizarse
                 stored_hashes.remove(code_hash)
                 user.recovery_codes_hashes = json.dumps(stored_hashes)
                 valid_recovery = True
@@ -259,11 +338,25 @@ def dashboard():
     remaining_codes = len(json.loads(user.recovery_codes_hashes)) if user else 0
     logs = AuditLog.query.order_by(AuditLog.timestamp.desc()).all()
 
+    # Requisito 13: Distribución de contraseñas evaluadas por nivel de fortaleza
+    levels_order = ["Muy débil", "Débil", "Aceptable", "Fuerte", "Muy fuerte"]
+    distribution = {lvl: 0 for lvl in levels_order}
+    evaluations = PasswordEvaluation.query.order_by(PasswordEvaluation.created_at.desc()).all()
+
+    for ev in evaluations:
+        if ev.level in distribution:
+            distribution[ev.level] += 1
+
+    total_evaluations = len(evaluations)
+
     return render_template(
         'dashboard.html',
         logs=logs,
         username=session['user'],
-        remaining_codes=remaining_codes
+        remaining_codes=remaining_codes,
+        distribution=distribution,
+        total_evaluations=total_evaluations,
+        recent_evaluations=evaluations[:10]
     )
 
 @app.route('/logout')

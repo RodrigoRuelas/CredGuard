@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>CredGuard - Codificación vs Hashing vs Cifrado</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="{{ url_for('index') }}">CredGuard</a>
+            <div class="d-flex gap-2">
+                <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">Analizador</a>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-sm">Dashboard</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container pb-5">
+        <div class="text-center mb-5">
+            <h1 class="fw-bold text-primary">Codificación, Hashing y Cifrado</h1>
+            <p class="text-muted">Conceptos fundamentales de seguridad aplicados en CredGuard</p>
+        </div>
+
+        <div class="row g-4 mb-5">
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-body">
+                        <span class="badge bg-info text-dark mb-2">Reversible sin clave</span>
+                        <h4 class="card-title fw-bold">Codificación (Encoding)</h4>
+                        <p class="card-text">Transforma datos de un formato a otro usando un esquema público (por ejemplo, Base64 o URL encoding) para facilitar su transporte o representación.</p>
+                        <p class="small text-muted mb-0"><strong>¿Por qué se usa?</strong> Para transmitir datos binarios o caracteres especiales de forma segura entre sistemas. <em>No brinda confidencialidad.</em></p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-body">
+                        <span class="badge bg-success mb-2">Unidireccional</span>
+                        <h4 class="card-title fw-bold">Hashing</h4>
+                        <p class="card-text">Convierte una entrada de cualquier tamaño en una huella digital de longitud fija mediante una función matemática irreversible (como bcrypt, Argon2 o SHA-256).</p>
+                        <p class="small text-muted mb-0"><strong>¿Por qué se usa?</strong> Para almacenar contraseñas y verificar integridad sin guardar el secreto original.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-body">
+                        <span class="badge bg-primary mb-2">Reversible con clave</span>
+                        <h4 class="card-title fw-bold">Cifrado (Encryption)</h4>
+                        <p class="card-text">Oculta el contenido de un mensaje transformándolo en texto cifrado mediante un algoritmo y una clave secreta o par de claves (AES, RSA).</p>
+                        <p class="small text-muted mb-0"><strong>¿Por qué se usa?</strong> Para proteger la confidencialidad de información sensible en tránsito o en reposo cuando se necesita recuperarla.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h4 class="fw-bold mb-3">Tabla Comparativa Rápida</h4>
+                <div class="table-responsive">
+                    <table class="table table-bordered align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Característica</th>
+                                <th>Codificación</th>
+                                <th>Hashing</th>
+                                <th>Cifrado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Objetivo principal</strong></td>
+                                <td>Compatibilidad / formato</td>
+                                <td>Verificación / integridad</td>
+                                <td>Confidencialidad</td>
+                            </tr>
+                            <tr>
+                                <td><strong>¿Usa clave?</strong></td>
+                                <td>No</td>
+                                <td>No (opcionalmente <em>salt</em>/<em>pepper</em>)</td>
+                                <td>Sí (simétrica o asimétrica)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>¿Es reversible?</strong></td>
+                                <td>Sí, por cualquiera</td>
+                                <td>No (en condiciones seguras)</td>
+                                <td>Sí, con la clave adecuada</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Uso en CredGuard</strong></td>
+                                <td>Codificar imágenes QR en Base64</td>
+                                <td>Contraseñas con <code>bcrypt</code> y códigos de recuperación</td>
+                                <td>Protección de datos sensibles con clave</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

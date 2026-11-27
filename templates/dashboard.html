@@ -2,51 +2,115 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CredGuard - Dashboard</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
         <div class="container">
-            <a class="navbar-brand" href="#">CredGuard Dashboard</a>
-            <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">Cerrar Sesión</a>
+            <a class="navbar-brand fw-bold" href="{{ url_for('dashboard') }}">CredGuard Dashboard</a>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">Analizador</a>
+                <a href="{{ url_for('educational') }}" class="btn btn-outline-light btn-sm">Educación</a>
+                <a href="{{ url_for('mfa_setup') }}" class="btn btn-outline-light btn-sm">Ver QR / MFA</a>
+                <a href="{{ url_for('logout') }}" class="btn btn-light btn-sm text-primary fw-semibold">Cerrar Sesión</a>
+            </div>
         </div>
     </nav>
 
     <div class="container py-5">
-        <h2 class="mb-4">Hola, {{ username }} 👋</h2>
-        
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4">
+            <h2 class="mb-2 mb-md-0">Hola, {{ username }} 👋</h2>
+            <span class="badge bg-info text-dark fs-6">
+                Códigos de recuperación restantes: {{ remaining_codes if remaining_codes is defined else 0 }}
+            </span>
+        </div>
+
+        <!-- Requisito 13: Estadísticas de contraseñas evaluadas -->
+        {% if distribution is defined %}
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h4 class="card-title mb-2">Distribución por Nivel de Fortaleza</h4>
+                <p class="text-muted small mb-3">
+                    Total de contraseñas evaluadas: <strong>{{ total_evaluations }}</strong> (Requisito 13).
+                </p>
+
+                {% for level, count in distribution.items() %}
+                    {% set pct = (count / total_evaluations * 100) if total_evaluations > 0 else 0 %}
+                    {% if level in ['Muy débil', 'Débil'] %}
+                        {% set bar_class = 'bg-danger' %}
+                    {% elif level == 'Aceptable' %}
+                        {% set bar_class = 'bg-warning text-dark' %}
+                    {% else %}
+                        {% set bar_class = 'bg-success' %}
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="fw-semibold">{{ level }}</span>
+                            <span>{{ count }} ({{ '%.1f'|format(pct) }}%)</span>
+                        </div>
+                        <div class="progress" style="height: 20px;">
+                            <div class="progress-bar {{ bar_class }}" role="progressbar" style="width: {{ pct }}%;" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Requisito 11: Bitácora de intentos de inicio de sesión -->
         <div class="card shadow-sm mb-4">
             <div class="card-body">
                 <h4 class="card-title mb-3">Bitácora de Intentos de Inicio de Sesión</h4>
                 <p class="text-muted">Registro histórico de accesos (Requisito 11).</p>
-                
-                <table class="table table-striped">
-                    <thead>
-                        <tr>
-                            <th>ID</th>
-                            <th>Usuario</th>
-                            <th>Resultado</th>
-                            <th>Fecha y Hora (UTC)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for log in logs %}
-                        <tr>
-                            <td>{{ log.id }}</td>
-                            <td>{{ log.username }}</td>
-                            <td>
-                                <span class="badge {% if log.action == 'EXITOSO' %}bg-success{% else %}bg-danger{% endif %}">
-                                    {{ log.action }}
-                                </span>
-                            </td>
-                            <td>{{ log.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+
+                <div class="table-responsive">
+                    <table class="table table-striped align-middle">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Usuario</th>
+                                <th>Resultado</th>
+                                <th>Fecha y Hora (UTC)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in logs %}
+                            <tr>
+                                <td>{{ log.id }}</td>
+                                <td>{{ log.username }}</td>
+                                <td>
+                                    <span class="badge {% if 'EXITOSO' in log.action %}bg-success{% else %}bg-danger{% endif %}">
+                                        {{ log.action }}
+                                    </span>
+                                </td>
+                                <td>{{ log.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="4" class="text-center text-muted">Aún no hay registros en la bitácora.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
