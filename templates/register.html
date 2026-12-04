@@ -14,12 +14,13 @@
                         <h3 class="fw-bold mb-4 text-center text-primary">Registro de Usuario</h3>
                         
                         <!-- Alertas -->
-                        with messages = get_flashed_messages(with_categories=true)
-                        {% if messages %}
-                            {% for category, message in messages %}
-                                <div class="alert alert-{{ category }}">{{ message }}</div>
-                            {% endfor %}
-                        {% endif %}
+                        {% with messages = get_flashed_messages(with_categories=true) %}
+                            {% if messages %}
+                                {% for category, message in messages %}
+                                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                                {% endfor %}
+                            {% endif %}
+                        {% endwith %}
 
                         <form method="POST">
                             <div class="mb-3">
