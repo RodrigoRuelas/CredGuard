@@ -43,14 +43,13 @@ class User(db.Model):
 
 class AuditLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(80), nullable=False)
+    username = db.Column(db.String(80), db.ForeignKey('user.username'), nullable=False)
     action = db.Column(db.String(50), nullable=False)
     timestamp = db.Column(db.DateTime, default=datetime.utcnow)
 
 class PasswordEvaluation(db.Model):
-    # Requisito 13 y 14: Historial de evaluaciones y contraseñas analizadas
     id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(80), nullable=True)
+    username = db.Column(db.String(80), db.ForeignKey('user.username'), nullable=True)
     evaluated_password = db.Column(db.String(255), nullable=False)
     score = db.Column(db.Integer, nullable=False)
     level = db.Column(db.String(30), nullable=False)
