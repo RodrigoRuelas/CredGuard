@@ -1,5 +1,6 @@
 import base64
 from datetime import datetime, timedelta
+from functools import wraps
 import hashlib
 import io
 import json
@@ -47,9 +48,10 @@ class AuditLog(db.Model):
     timestamp = db.Column(db.DateTime, default=datetime.utcnow)
 
 class PasswordEvaluation(db.Model):
-    # Requisito 13 y 14: Historial estadístico (sin guardar la contraseña en texto plano)
+    # Requisito 13 y 14: Historial de evaluaciones y contraseñas analizadas
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), nullable=True)
+    evaluated_password = db.Column(db.String(255), nullable=False)
     score = db.Column(db.Integer, nullable=False)
     level = db.Column(db.String(30), nullable=False)
     time_to_crack = db.Column(db.String(80), nullable=False)
@@ -58,6 +60,19 @@ class PasswordEvaluation(db.Model):
 
 with app.app_context():
     db.create_all()
+
+# ==========================================
+# DECORADOR DE AUTENTICACIÓN
+# ==========================================
+
+def login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user' not in session:
+            flash('Debes iniciar sesión para acceder a esta sección.', 'warning')
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    return decorated_function
 
 # ==========================================
 # UTILIDADES DEL BLOQUE 3 Y 4
@@ -132,8 +147,15 @@ def build_evaluation_pdf(eval_record: PasswordEvaluation) -> bytes:
 # RUTAS DEL BLOQUE 1 Y 4 (Analizador, PDF y Educativa)
 # ==========================================
 
-@app.route('/', methods=['GET', 'POST'])
+@app.route('/')
 def index():
+    if 'user' not in session:
+        return redirect(url_for('login'))
+    return redirect(url_for('analyzer_view'))
+
+@app.route('/analyzer', methods=['GET', 'POST'])
+@login_required
+def analyzer_view():
     resultado = None
     password_ingresada = ""
     evaluation_id = None
@@ -144,6 +166,7 @@ def index():
             resultado = evaluar_contrasena(password_ingresada)
             record = PasswordEvaluation(
                 username=session.get('user'),
+                evaluated_password=password_ingresada,
                 score=resultado['score'],
                 level=resultado['level'],
                 time_to_crack=resultado['time_to_crack'],
@@ -154,13 +177,15 @@ def index():
             evaluation_id = record.id
 
     return render_template(
-        'index.html',
+        'analyzer.html',
         resultado=resultado,
         password=password_ingresada,
-        evaluation_id=evaluation_id
+        evaluation_id=evaluation_id,
+        username=session.get('user')
     )
 
 @app.route('/report/<int:eval_id>/pdf')
+@login_required
 def download_report_pdf(eval_id):
     record = PasswordEvaluation.query.get_or_404(eval_id)
     pdf_bytes = build_evaluation_pdf(record)
@@ -170,6 +195,7 @@ def download_report_pdf(eval_id):
     return response
 
 @app.route('/educacion')
+@login_required
 def educational():
     # Requisito 15: Codificación vs Hashing vs Cifrado
     return render_template('educational.html')
@@ -329,11 +355,8 @@ def verify_mfa():
     return render_template('verify_mfa.html', username=user.username)
 
 @app.route('/dashboard')
+@login_required
 def dashboard():
-    if 'user' not in session:
-        flash('Por favor inicia sesión primero.', 'warning')
-        return redirect(url_for('login'))
-
     user = User.query.filter_by(username=session['user']).first()
     remaining_codes = len(json.loads(user.recovery_codes_hashes)) if user else 0
     logs = AuditLog.query.order_by(AuditLog.timestamp.desc()).all()
@@ -356,6 +379,7 @@ def dashboard():
         remaining_codes=remaining_codes,
         distribution=distribution,
         total_evaluations=total_evaluations,
+        historial=evaluations,
         recent_evaluations=evaluations[:10]
     )
 

@@ -7,19 +7,29 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
         <div class="container">
-            <a class="navbar-brand fw-bold" href="{{ url_for('dashboard') }}">CredGuard Dashboard</a>
-            <div class="d-flex flex-wrap gap-2">
-                <a href="{{ url_for('index') }}" class="btn btn-outline-light btn-sm">Analizador</a>
-                <a href="{{ url_for('educational') }}" class="btn btn-outline-light btn-sm">Educación</a>
-                <a href="{{ url_for('mfa_setup') }}" class="btn btn-outline-light btn-sm">Ver QR / MFA</a>
-                <a href="{{ url_for('logout') }}" class="btn btn-light btn-sm text-primary fw-semibold">Cerrar Sesión</a>
+            <a class="navbar-brand fw-bold" href="{{ url_for('dashboard') }}">CredGuard</a>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <a href="{{ url_for('analyzer_view') }}" class="btn btn-primary btn-sm">Ir al Analizador</a>
+                <a href="{{ url_for('educational') }}" class="btn btn-outline-info btn-sm">Educación</a>
+                <a href="{{ url_for('mfa_setup') }}" class="btn btn-outline-light btn-sm">Configurar MFA</a>
+                <a href="{{ url_for('logout') }}" class="btn btn-outline-danger btn-sm">Cerrar Sesión</a>
             </div>
         </div>
     </nav>
 
-    <div class="container py-5">
+    <div class="container pb-5">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h2 class="fw-bold mb-1">Panel de Control</h2>
+                <p class="text-muted mb-0">Sesión iniciada como <strong>{{ username }}</strong></p>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{{ url_for('analyzer_view') }}" class="btn btn-primary">Ir al Analizador</a>
+            </div>
+        </div>
+
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -31,59 +41,121 @@
             {% endif %}
         {% endwith %}
 
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4">
-            <h2 class="mb-2 mb-md-0">Hola, {{ username }} 👋</h2>
-            <span class="badge bg-info text-dark fs-6">
-                Códigos de recuperación restantes: {{ remaining_codes if remaining_codes is defined else 0 }}
-            </span>
-        </div>
-
-        <!-- Requisito 13: Estadísticas de contraseñas evaluadas -->
-        {% if distribution is defined %}
-        <div class="card shadow-sm mb-4">
-            <div class="card-body">
-                <h4 class="card-title mb-2">Distribución por Nivel de Fortaleza</h4>
-                <p class="text-muted small mb-3">
-                    Total de contraseñas evaluadas: <strong>{{ total_evaluations }}</strong> (Requisito 13).
-                </p>
-
-                {% for level, count in distribution.items() %}
-                    {% set pct = (count / total_evaluations * 100) if total_evaluations > 0 else 0 %}
-                    {% if level in ['Muy débil', 'Débil'] %}
-                        {% set bar_class = 'bg-danger' %}
-                    {% elif level == 'Aceptable' %}
-                        {% set bar_class = 'bg-warning text-dark' %}
-                    {% else %}
-                        {% set bar_class = 'bg-success' %}
-                    {% endif %}
-
-                    <div class="mb-3">
-                        <div class="d-flex justify-content-between small mb-1">
-                            <span class="fw-semibold">{{ level }}</span>
-                            <span>{{ count }} ({{ '%.1f'|format(pct) }}%)</span>
-                        </div>
-                        <div class="progress" style="height: 20px;">
-                            <div class="progress-bar {{ bar_class }} js-progress-bar" role="progressbar" data-width="{{ '%.2f'|format(pct) }}" aria-valuenow="{{ '%.1f'|format(pct) }}" aria-valuemin="0" aria-valuemax="100"></div>
-                        </div>
+        <!-- Resumen rápido -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-muted small">Códigos de Recuperación Restantes</div>
+                        <div class="fs-3 fw-bold text-primary">{{ remaining_codes }}</div>
                     </div>
-                {% endfor %}
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-muted small">Total de Contraseñas Evaluadas</div>
+                        <div class="fs-3 fw-bold text-success">{{ total_evaluations }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-muted small">Eventos en Bitácora</div>
+                        <div class="fs-3 fw-bold text-dark">{{ logs|length }}</div>
+                    </div>
+                </div>
             </div>
         </div>
-        {% endif %}
 
-        <!-- Requisito 11: Bitácora de intentos de inicio de sesión -->
+        <!-- Distribución por nivel de fortaleza -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-white fw-bold">
+                Distribución por Nivel de Fortaleza
+            </div>
+            <div class="card-body">
+                {% if total_evaluations > 0 %}
+                    {% for level, count in distribution.items() %}
+                        {% set pct = ((count / total_evaluations) * 100) | round(1) %}
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="fw-semibold">{{ level }}</span>
+                                <span>{{ count }} ({{ pct }}%)</span>
+                            </div>
+                            <div class="progress" style="height: 18px;">
+                                <div class="progress-bar js-progress-bar" role="progressbar" data-pct="{{ pct }}" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100">
+                                {{ pct }}%
+                            </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted mb-0">Aún no hay evaluaciones registradas para mostrar estadísticas.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Historial de contraseñas evaluadas -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Historial de Contraseñas Evaluadas</h4>
+            <a href="{{ url_for('analyzer_view') }}" class="btn btn-primary">Ir al Analizador</a>
+        </div>
+
         <div class="card shadow-sm mb-4">
             <div class="card-body">
-                <h4 class="card-title mb-3">Bitácora de Intentos de Inicio de Sesión</h4>
-                <p class="text-muted">Registro histórico de accesos (Requisito 11).</p>
-
                 <div class="table-responsive">
-                    <table class="table table-striped align-middle">
-                        <thead>
+                    <table class="table table-striped table-hover align-middle mb-0">
+                        <thead class="table-dark">
                             <tr>
-                                <th>ID</th>
+                                <th>#</th>
                                 <th>Usuario</th>
-                                <th>Resultado</th>
+                                <th>Contraseña Evaluada</th>
+                                <th>Puntaje</th>
+                                <th>Nivel</th>
+                                <th>Tiempo Estimado</th>
+                                <th>Fecha</th>
+                                <th>Informe</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in historial %}
+                            <tr>
+                                <td>{{ item.id }}</td>
+                                <td>{{ item.username or 'N/A' }}</td>
+                                <td><code>{{ item.evaluated_password }}</code></td>
+                                <td>{{ item.score }} / 100</td>
+                                <td>{{ item.level }}</td>
+                                <td>{{ item.time_to_crack }}</td>
+                                <td>{{ item.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>
+                                    <a href="{{ url_for('download_report_pdf', eval_id=item.id) }}" class="btn btn-sm btn-outline-danger">
+                                        PDF
+                                    </a>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-3">Aún no hay contraseñas evaluadas.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bitácora de intentos de inicio de sesión -->
+        <h4 class="mb-3">Bitácora de Intentos de Inicio de Sesión</h4>
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>#</th>
+                                <th>Usuario</th>
+                                <th>Acción</th>
                                 <th>Fecha y Hora (UTC)</th>
                             </tr>
                         </thead>
@@ -92,16 +164,12 @@
                             <tr>
                                 <td>{{ log.id }}</td>
                                 <td>{{ log.username }}</td>
-                                <td>
-                                    <span class="badge {% if 'EXITOSO' in log.action %}bg-success{% else %}bg-danger{% endif %}">
-                                        {{ log.action }}
-                                    </span>
-                                </td>
+                                <td>{{ log.action }}</td>
                                 <td>{{ log.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="4" class="text-center text-muted">Aún no hay registros en la bitácora.</td>
+                                <td colspan="4" class="text-center text-muted py-3">No hay registros en la bitácora.</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -113,12 +181,10 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        document.querySelectorAll('.js-progress-bar').forEach(bar => {
-            const width = bar.getAttribute('data-width');
-            if (width !== null) {
-                bar.style.width = `${width}%`;
-            }
-        });
+    document.querySelectorAll('.js-progress-bar').forEach(function (bar) {
+        const pct = parseFloat(bar.dataset.pct) || 0;
+        bar.style.width = pct + '%';
+    });
     </script>
 </body>
 </html>
