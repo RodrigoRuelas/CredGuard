@@ -107,40 +107,55 @@ def build_evaluation_pdf(eval_record: PasswordEvaluation) -> bytes:
     pdf.add_page()
     pdf.set_auto_page_break(auto=True, margin=15)
 
+    def clean_latin1(text: str) -> str:
+        return str(text or "").encode("latin-1", errors="replace").decode("latin-1")
+
     pdf.set_font("Helvetica", "B", 18)
-    pdf.cell(0, 12, "CredGuard - Informe de Analisis de Credencial", ln=True)
+    pdf.cell(0, 12, "CredGuard - Informe de Analisis de Credencial", new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(100, 100, 100)
-    pdf.cell(0, 8, f"Fecha de emision (UTC): {eval_record.created_at.strftime('%Y-%m-%d %H:%M:%S')}", ln=True)
-    pdf.cell(0, 8, f"Usuario: {eval_record.username or 'Invitado'}", ln=True)
+    fecha_str = eval_record.created_at.strftime("%Y-%m-%d %H:%M:%S") if eval_record.created_at else "N/A"
+    pdf.cell(0, 8, f"Fecha de emision (UTC): {fecha_str}", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, f"Usuario: {clean_latin1(eval_record.username or 'Invitado')}", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(5)
 
     pdf.set_text_color(0, 0, 0)
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 10, "Resumen de Evaluacion", ln=True)
+    pdf.cell(0, 10, "Resumen de Evaluacion", new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_font("Helvetica", "", 11)
-    pdf.cell(0, 8, f"Puntaje: {eval_record.score} / 100", ln=True)
-    pdf.cell(0, 8, f"Nivel cualitativo: {eval_record.level}", ln=True)
-    pdf.cell(0, 8, f"Tiempo estimado de ruptura por fuerza bruta: {eval_record.time_to_crack}", ln=True)
+    pdf.cell(0, 8, f"Puntaje: {eval_record.score} / 100", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, f"Nivel cualitativo: {clean_latin1(eval_record.level)}", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(
+        0,
+        8,
+        f"Tiempo estimado de ruptura por fuerza bruta: {clean_latin1(eval_record.time_to_crack)}",
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
     pdf.ln(5)
 
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 10, "Observaciones y Recomendaciones", ln=True)
+    pdf.cell(0, 10, "Observaciones y Recomendaciones", new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_font("Helvetica", "", 11)
-    reasons = json.loads(eval_record.reasons_json or '[]')
+    try:
+        reasons = json.loads(eval_record.reasons_json or "[]")
+    except (TypeError, ValueError):
+        reasons = []
+
     if reasons:
         for r in reasons:
-            # Limpiamos caracteres no-latin1 para compatibilidad básica con Helvetica
-            safe_text = r.encode('latin-1', errors='replace').decode('latin-1')
-            pdf.multi_cell(0, 7, f"- {safe_text}")
+            safe_text = clean_latin1(r)
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(pdf.epw, 7, f"- {safe_text}", new_x="LMARGIN", new_y="NEXT")
     else:
-        pdf.multi_cell(0, 7, "- Sin observaciones adicionales.")
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(pdf.epw, 7, "- Sin observaciones adicionales.", new_x="LMARGIN", new_y="NEXT")
 
     output = pdf.output()
-    return bytes(output) if isinstance(output, (bytes, bytearray)) else output.encode('latin-1')
+    return bytes(output) if isinstance(output, (bytes, bytearray)) else output.encode("latin-1")
 
 # ==========================================
 # RUTAS DEL BLOQUE 1 Y 4 (Analizador, PDF y Educativa)
