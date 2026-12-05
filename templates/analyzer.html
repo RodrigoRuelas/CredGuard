@@ -51,7 +51,7 @@
           <div class="card-body p-4">
             <h1 class="h4 mb-2">Analizador de Fortaleza</h1>
             <p class="text-muted small mb-4">
-              Evalúa el puntaje, nivel de seguridad, tiempo estimado de ruptura y recomendaciones de una contraseña. Cada análisis queda registrado en el historial.
+              Evalúa el puntaje, nivel de seguridad, tiempo estimado de ruptura, detección de palabras de diccionario y patrones vulnerables. Cada análisis queda registrado en el historial.
             </p>
 
             <form method="POST" action="{{ url_for('analyzer_view') }}">
@@ -118,7 +118,13 @@
                 {% if resultado.reasons %}
                   <ul class="list-group list-group-flush small">
                     {% for reason in resultado.reasons %}
-                      <li class="list-group-item px-0">{{ reason }}</li>
+                      {% set es_diccionario = 'palabras de diccionario' in reason|lower %}
+                      <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2 {% if es_diccionario %}text-warning-emphasis fw-medium{% endif %}">
+                        <span>{{ reason }}</span>
+                        {% if es_diccionario %}
+                          <span class="badge bg-warning text-dark">Diccionario</span>
+                        {% endif %}
+                      </li>
                     {% endfor %}
                   </ul>
                 {% else %}
@@ -133,7 +139,7 @@
               {% endif %}
             {% else %}
               <p class="text-muted mb-0">
-                Ingresa una contraseña en el formulario y haz clic en <strong>Evaluar contraseña</strong> para ver el diagnóstico y habilitar la descarga del informe en PDF.
+                Ingresa una contraseña en el formulario y haz clic en <strong>Evaluar contraseña</strong> para ver el diagnóstico (incluyendo alertas por palabras de diccionario) y habilitar la descarga del informe en PDF.
               </p>
             {% endif %}
           </div>
